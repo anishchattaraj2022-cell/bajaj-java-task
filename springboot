@@ -1,0 +1,79 @@
+package com.example.bajaj;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.http.*;
+import org.springframework.web.client.RestTemplate;
+
+import java.util.HashMap;
+import java.util.Map;
+
+@SpringBootApplication
+public class BajajApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(BajajApplication.class, args);
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void runAfterStartup() {
+        RestTemplate restTemplate = new RestTemplate();
+
+        try {
+            // Step 1: Call generateWebhook API
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+
+            Map<String, String> body = new HashMap<>();
+            body.put("name", "John Doe");   // <-- Replace with your details
+            body.put("regNo", "REG12347");  // <-- Replace with your regNo
+            body.put("email", "john@example.com"); // <-- Replace with your email
+
+            HttpEntity<Map<String, String>> entity = new HttpEntity<>(body, headers);
+
+            ResponseEntity<Map> response = restTemplate.postForEntity(
+                    "https://bfhldevapigw.healthrx.co.in/hiring/generateWebhook/JAVA",
+                    entity,
+                    Map.class
+            );
+
+            String webhookUrl = (String) response.getBody().get("webhook");
+            String accessToken = (String) response.getBody().get("accessToken");
+
+            System.out.println("Webhook URL: " + webhookUrl);
+            System.out.println("Access Token: " + accessToken);
+
+            // Step 2: Choose SQL query based on regNo last digits
+            String regNo = body.get("regNo");
+            int lastTwo = Integer.parseInt(regNo.substring(regNo.length() - 2));
+            String finalQuery;
+
+            if (lastTwo % 2 == 0) {
+                // Question 2
+                finalQuery = "SELECT department, COUNT(*) AS emp_count FROM Employees GROUP BY department;";
+            } else {
+                // Question 1
+                finalQuery = "SELECT name, salary FROM Employees WHERE salary > 50000;";
+            }
+
+            // Step 3: Submit the final SQL query to webhook
+            HttpHeaders headers2 = new HttpHeaders();
+            headers2.setContentType(MediaType.APPLICATION_JSON);
+            headers2.setBearerAuth(accessToken);
+
+            Map<String, String> body2 = new HashMap<>();
+            body2.put("finalQuery", finalQuery);
+
+            HttpEntity<Map<String, String>> entity2 = new HttpEntity<>(body2, headers2);
+
+            ResponseEntity<String> submitResponse = restTemplate.postForEntity(webhookUrl, entity2, String.class);
+
+            System.out.println("Submission Response: " + submitResponse.getBody());
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+}
